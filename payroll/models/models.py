@@ -40,6 +40,13 @@ logger = logging.getLogger(__name__)
 # Create your models here.
 
 
+class PayrollIdentityMapping(models.Model):
+    """Abbinamenti paghe utilizzabili anche senza un'anagrafica dipendente."""
+
+    badge_id = models.CharField(max_length=50, unique=True)
+    codice_paghe = models.CharField(max_length=64, unique=True)
+
+
 def min_zero(value):
     """
     The minimum value zero validation method

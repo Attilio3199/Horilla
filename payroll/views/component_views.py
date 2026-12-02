@@ -94,6 +94,11 @@ from payroll.models.models import (
     ReimbursementMultipleAttachment,
 )
 from payroll.threadings.mail import MailSendThread
+from payroll.services.identity import (
+    known_payroll_codes,
+    resolve_badge_id,
+    resolve_payroll_code,
+)
 from payroll.services.integrative_funds import (
     IntegrativeFundsPdfError,
     convert_integrative_funds_pdf,
@@ -2882,13 +2887,11 @@ def import_payslip_presenze(request):
         lavoratore_val = str(row.get("lavoratore", "")).strip() or None
         mat_mese_anno = f"{mat}_{mese:02d}_{anno}" if mat else None
 
-        # Ricava badge_id dall'anagrafica dipendenti tramite codice_paghe == matricola
+        # Cerca in anagrafica e negli abbinamenti paghe temporanei.
         cod_dip = None
         if mat:
-            emp = Employee.objects.filter(codice_paghe=mat).first()
-            if emp and emp.badge_id:
-                cod_dip = emp.badge_id
-            elif mat not in seen_unmatched:
+            cod_dip = resolve_badge_id(mat)
+            if not cod_dip and mat not in seen_unmatched:
                 seen_unmatched.add(mat)
                 unmatched_list.append({'matricola': mat, 'lavoratore': lavoratore_val or mat})
 
@@ -3257,10 +3260,7 @@ def import_payslip_corpo(request):
         return _render_corpo({"mese": mese, "anno": anno})
 
     matricole_nel_file = {o.matricola for o in objects_to_create if o.matricola}
-    matricole_anagrafica = set(
-        Employee.objects.filter(codice_paghe__in=matricole_nel_file)
-        .values_list('codice_paghe', flat=True)
-    )
+    matricole_anagrafica = known_payroll_codes(matricole_nel_file)
     nominativi = {}
     for obj in objects_to_create:
         nominativi.setdefault(
@@ -3444,8 +3444,8 @@ def import_payslip_importi(request):
       col 1 = (ignorata)
       col 2 = badge_id
       col 3 = importo
-    La colonna matricola viene ricavata da employee_employee.codice_paghe
-    dove badge_id corrisponde a quello della riga in importazione.
+    La matricola viene ricavata dall'anagrafica o dagli abbinamenti paghe
+    tramite il badge_id della riga in importazione.
     """
     from payroll.models.models import PayslipImporti
 
@@ -3626,13 +3626,11 @@ def import_payslip_importi(request):
         badge_id_val = _cell(2) or None
         importo_val = _parse_decimal(_cell(3))
 
-        # ricava matricola da employee_employee tramite badge_id
+        # Cerca in anagrafica e negli abbinamenti paghe temporanei.
         matricola_val = None
         if badge_id_val:
-            emp = Employee.objects.filter(badge_id=badge_id_val).first()
-            if emp and emp.codice_paghe:
-                matricola_val = emp.codice_paghe
-            elif badge_id_val not in seen_unmatched:
+            matricola_val = resolve_payroll_code(badge_id_val)
+            if not matricola_val and badge_id_val not in seen_unmatched:
                 seen_unmatched.add(badge_id_val)
                 unmatched_list.append(badge_id_val)
 
